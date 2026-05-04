@@ -1,0 +1,28 @@
+# Compiled binary
+*.exe
+*.o
+*.out
+
+# Generated data files
+data/
+
+# Documentation & presentation files
+GeoX_PPT_Context.md
+GeoX_Team_Division.md
+GeoX_Diagrams.md
+GeoX_Project_Explanation.md
+GeoX_IEEE_Paper.tex
+FleetX_Analysis.md
+
+# Draw.io diagrams folder
+diagrams/
+
+# PDF files
+*.pdf
+
+# VS Code
+.vscode/
+
+# Windows
+Thumbs.db
+desktop.ini
