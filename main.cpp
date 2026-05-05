@@ -29,7 +29,7 @@ int main() {
             dispatcher.runNearestPOI(5000, 200, true);
 
         } else if (choice == "3") {
-            Printer::divider("SCENARIO C — Routing: Binary Heap vs Fibonacci Heap");
+            Printer::divider("SCENARIO C — Routing: Bellman-Ford vs Binary Heap Dijkstra");
             dispatcher.runRouting(400, true);
 
         } else if (choice == "4") {
@@ -41,21 +41,17 @@ int main() {
             dispatcher.runRoadRangeQuery(300, true);
 
         } else if (choice == "6") {
-            Printer::divider("SCENARIO F — Address Match: Brute Force vs Suffix Array");
-            dispatcher.runAddressMatch(200, true);
-
-        } else if (choice == "7") {
             runFullBenchmark(dispatcher);
 
-        } else if (choice == "8") {
+        } else if (choice == "7") {
             dispatcher.manualConsole();
 
-        } else if (choice == "9") {
+        } else if (choice == "8") {
             Printer::info("Exiting GeoX. Goodbye!");
             break;
 
         } else {
-            Printer::error("Invalid option. Try 1-9.");
+            Printer::error("Invalid option. Try 1-8.");
         }
 
         std::cout << Color::DIM << "\n  Press Enter to continue..." << Color::RESET;

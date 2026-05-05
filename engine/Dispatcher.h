@@ -2,11 +2,9 @@
 #define DISPATCHER_H
 
 #include "../core/Trie.h"
-#include "../core/SuffixArray.h"
 #include "../core/KDTree.h"
 #include "../core/Quadtree.h"
 #include "../core/SegmentTree.h"
-#include "../core/FibonacciHeap.h"
 #include "../core/BinaryHeap.h"
 #include "../core/AVLTree.h"
 #include "../core/SkipList.h"
@@ -32,8 +30,8 @@ struct ScenarioResultB {
 };
 
 struct ScenarioResultC {
-    double binaryMs;
-    double fibMs;
+    double bellmanMs;
+    double dijkstraMs;
     double speedup;
     int    nodes;
     int    edges;
@@ -54,13 +52,6 @@ struct ScenarioResultE {
     double speedup;
 };
 
-struct ScenarioResultF {
-    int    queries;
-    double avgBruteMs;
-    double avgSAMs;
-    double speedup;
-};
-
 class Dispatcher {
     std::vector<POI>       allPOIs;
     std::vector<Road>      allRoads;
@@ -75,7 +66,6 @@ public:
     ScenarioResultC runRouting(int nodeLimit, bool verbose);
     ScenarioResultD runPOIRegistry(int insertCount, bool verbose);
     ScenarioResultE runRoadRangeQuery(int queryCount, bool verbose);
-    ScenarioResultF runAddressMatch(int queryCount, bool verbose);
 
     void manualConsole();
 };

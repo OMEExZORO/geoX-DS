@@ -168,8 +168,28 @@ ScenarioResultB Dispatcher::runNearestPOI(int poiLimit, int queryCount, bool ver
     return { queryCount, avgL, avgQ, avgK, spdKL, spdKQ };
 }
 
+static double bellmanFord(const std::vector<std::vector<std::pair<int,double>>>& adj,
+                          int src, int dst, int n) {
+    std::vector<double> dist(n, 1e18);
+    dist[src] = 0;
+    for (int iter = 0; iter < n - 1; ++iter) {
+        bool updated = false;
+        for (int u = 0; u < n; ++u) {
+            if (dist[u] >= 1e17) continue;
+            for (auto [v, w] : adj[u]) {
+                if (dist[u] + w < dist[v]) {
+                    dist[v] = dist[u] + w;
+                    updated = true;
+                }
+            }
+        }
+        if (!updated) break;
+    }
+    return dist[dst];
+}
+
 static double dijkstraBinaryHeap(const std::vector<std::vector<std::pair<int,double>>>& adj,
-                                  int src, int dst, int n, int& extracts) {
+                                  int src, int dst, int n) {
     std::vector<double> dist(n, 1e18);
     dist[src] = 0;
     BinaryHeap heap;
@@ -185,31 +205,6 @@ static double dijkstraBinaryHeap(const std::vector<std::vector<std::pair<int,dou
             }
         }
     }
-    extracts = heap.getExtracts();
-    return dist[dst];
-}
-
-static double dijkstraFibHeap(const std::vector<std::vector<std::pair<int,double>>>& adj,
-                               int src, int dst, int n, int& extracts) {
-    std::vector<double> dist(n, 1e18);
-    std::vector<FibNode*> nodes(n, nullptr);
-    dist[src] = 0;
-    FibonacciHeap fh;
-    for (int i = 0; i < n; ++i)
-        nodes[i] = fh.insert(i, (i == src) ? 0.0 : 1e18);
-
-    while (!fh.empty()) {
-        auto [u, d] = fh.extractMin();
-        if (u == dst) break;
-        if (d > dist[u] + 1e-9) continue;
-        for (auto [v, w] : adj[u]) {
-            if (dist[u] + w < dist[v]) {
-                dist[v] = dist[u] + w;
-                fh.decreaseKey(nodes[v], dist[v]);
-            }
-        }
-    }
-    extracts = fh.getExtracts();
     return dist[dst];
 }
 
@@ -227,29 +222,28 @@ ScenarioResultC Dispatcher::runRouting(int nodeLimit, bool verbose) {
 
     int src = 0, dst = n - 1;
     Timer timer;
-    int extB = 0, extF = 0;
 
     timer.start();
-    double distB = dijkstraBinaryHeap(adj, src, dst, n, extB);
+    double distBF = bellmanFord(adj, src, dst, n);
     timer.stop();
-    double bMs = timer.elapsedMilliseconds();
+    double bfMs = timer.elapsedMilliseconds();
 
     timer.start();
-    double distF = dijkstraFibHeap(adj, src, dst, n, extF);
+    double distDijk = dijkstraBinaryHeap(adj, src, dst, n);
     timer.stop();
-    double fMs = timer.elapsedMilliseconds();
+    double dijkMs = timer.elapsedMilliseconds();
 
-    double spd = (fMs > 0) ? bMs / fMs : 1.0;
+    double spd = (dijkMs > 0) ? bfMs / dijkMs : 1.0;
 
     if (verbose) {
-        Printer::divider("ROUTING — Binary Heap vs Fibonacci Heap (Dijkstra)");
+        Printer::divider("ROUTING — Bellman-Ford vs Binary Heap Dijkstra");
         std::cout << Color::WHITE << "  Graph: " << n << " nodes, " << edgeCount << " edges\n"
-                  << "  Source: Node " << src << " → Destination: Node " << dst << "\n\n";
-        Printer::oldResult("Binary Heap",    "dist=" + std::to_string(distB).substr(0,6) + " | extracts=" + std::to_string(extB), bMs);
-        Printer::newResult("Fibonacci Heap", "dist=" + std::to_string(distF).substr(0,6) + " | extracts=" + std::to_string(extF), fMs);
-        Printer::speedup(spd, "Fibonacci Heap O(E + V log V) vs Binary Heap O((V+E) log V)");
+                  << "  Source: Node " << src << " -> Destination: Node " << dst << "\n\n";
+        Printer::oldResult("Bellman-Ford",        "dist=" + std::to_string(distBF).substr(0,6)   + " | O(V*E)", bfMs);
+        Printer::newResult("Binary Heap Dijkstra","dist=" + std::to_string(distDijk).substr(0,6) + " | O((V+E)logV)", dijkMs);
+        Printer::speedup(spd, "Binary Heap priority queue eliminates full edge relaxation per iteration");
     }
-    return { bMs, fMs, spd, n, edgeCount, distB };
+    return { bfMs, dijkMs, spd, n, edgeCount, distDijk };
 }
 
 ScenarioResultD Dispatcher::runPOIRegistry(int insertCount, bool verbose) {
@@ -334,58 +328,6 @@ ScenarioResultE Dispatcher::runRoadRangeQuery(int queryCount, bool verbose) {
     double spd  = (avgS > 0) ? avgL / avgS : 1.0;
     if (verbose) Printer::sectionSummary("Linear Scan", avgL, "Segment Tree", avgS, queryCount, spd);
     return { queryCount, avgL, avgS, spd };
-}
-
-ScenarioResultF Dispatcher::runAddressMatch(int queryCount, bool verbose) {
-    std::string corpus;
-    for (const auto& p : allPlaces) corpus += p.name + "\n";
-
-    SuffixArray sa;
-    sa.build(corpus);
-
-    std::vector<std::string> patterns;
-    std::mt19937 rng(99);
-    for (const auto& p : allPlaces) {
-        if ((int)patterns.size() >= queryCount) break;
-        if (p.name.size() >= 4)
-            patterns.push_back(p.name.substr(0, 4));
-    }
-    while ((int)patterns.size() < queryCount) patterns.push_back("New");
-
-    Timer timer;
-    double totBrute = 0, totSA = 0;
-
-    for (int q = 0; q < (int)patterns.size(); ++q) {
-        const std::string& pat = patterns[q];
-
-        timer.start();
-        int bruteCount = 0;
-        for (const auto& p : allPlaces)
-            if (p.name.find(pat) != std::string::npos) ++bruteCount;
-        timer.stop();
-        double bruteMs = timer.elapsedMilliseconds();
-        totBrute += bruteMs;
-
-        timer.start();
-        auto saRes = sa.search(pat, 5);
-        timer.stop();
-        double saMs = timer.elapsedMilliseconds();
-        totSA += saMs;
-
-        if (verbose && (q < 5 || q == queryCount - 1)) {
-            std::cout << Color::WHITE << "\n  Pattern \"" << pat << "\":\n" << Color::RESET;
-            Printer::oldResult("Brute Force",  std::to_string(bruteCount) + " matches, O(n*m)", bruteMs);
-            Printer::newResult("Suffix Array", std::to_string(saRes.size()) + " matches, O(m log n)", saMs);
-            if (q == 4 && queryCount > 6)
-                std::cout << Color::DIM << "    ... (" << queryCount-6 << " more) ...\n" << Color::RESET;
-        }
-    }
-
-    double avgB = totBrute / queryCount;
-    double avgS = totSA    / queryCount;
-    double spd  = (avgS > 0) ? avgB / avgS : 1.0;
-    if (verbose) Printer::sectionSummary("Brute Force", avgB, "Suffix Array", avgS, queryCount, spd);
-    return { queryCount, avgB, avgS, spd };
 }
 
 void Dispatcher::manualConsole() {
